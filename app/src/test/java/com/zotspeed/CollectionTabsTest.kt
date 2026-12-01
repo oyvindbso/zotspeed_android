@@ -23,6 +23,8 @@ class CollectionTabsTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     private fun setUpLibrary() {
+        // Never reach the real Zotero API from tests.
+        com.zotspeed.data.ZoteroClient.testBaseUrl = "http://127.0.0.1:9"
         Prefs(app).apply { apiKey = "dummy"; userId = 1; username = "u" }
         fun book(key: String, col: String) = JSONObject().put("key", key).put("title", key).put("authors", "")
             .put("year", "").put("filename", "$key.epub").put("md5", JSONObject.NULL)

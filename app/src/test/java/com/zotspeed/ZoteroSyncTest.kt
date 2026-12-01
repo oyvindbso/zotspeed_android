@@ -82,9 +82,10 @@ class ZoteroSyncTest {
         assertEquals("9780141441039", wells.isbn)
         assertEquals(listOf("C1"), wells.collections)
         assertEquals(listOf("C2"), full.entries.first { it.key == "A3" }.collections)
-        assertEquals(listOf("Novels", "Sci-fi"), full.collections.map { it.name })
-        assertEquals("C1", full.collections.first { it.key == "C2" }.parent)
-        assertEquals(null, full.collections.first { it.key == "C1" }.parent)
+        val cols = client.collections(lib)
+        assertEquals(listOf("Novels", "Sci-fi"), cols.map { it.name })
+        assertEquals("C1", cols.first { it.key == "C2" }.parent)
+        assertEquals(null, cols.first { it.key == "C1" }.parent)
 
         // Incremental: P1 moved to C2, A3 deleted, nothing else changed.
         paths.clear()

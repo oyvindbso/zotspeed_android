@@ -52,8 +52,12 @@ data class LibraryUi(
     /** Open tabs: collection keys, or [ALL_BOOKS]. Empty means the user still has to choose. */
     val tabs: List<String> = emptyList(),
     val activeTab: Int = 0,
-    /** Set after the first sync of a library, so we know whether there are collections to choose from. */
-    val synced: Boolean = false,
+    /** True once the collection list is known (from cache or Zotero), so we can ask for one. */
+    val collectionsLoaded: Boolean = false,
+    /** Tabs whose books have been fetched at least once. */
+    val syncedTabs: Set<String> = emptySet(),
+    /** Tabs whose books are being fetched right now. */
+    val loadingTabs: Set<String> = emptySet(),
     val gridView: Boolean = true,
     val sort: SortOrder = SortOrder(),
     val onlineCovers: Boolean = true,
@@ -66,7 +70,21 @@ data class LibraryUi(
 
     /** True when the user should be asked which collection to open. */
     val needsCollectionChoice: Boolean
-        get() = current != null && tabs.isEmpty() && collections.isNotEmpty()
+        get() = current != null && tabs.isEmpty() && collectionsLoaded && collections.isNotEmpty()
+
+    /** True when the books of [tab] are known (fetched directly, or as part of a whole-library sync). */
+    fun isLoaded(tab: String): Boolean = tab in syncedTabs || ALL_BOOKS in syncedTabs
+
+    /** A collection key plus all its subcollections. */
+    fun subtree(key: String): Set<String> {
+        val keys = linkedSetOf(key)
+        var grew = true
+        while (grew) {
+            grew = false
+            for (c in collections) if (c.parent in keys && keys.add(c.key)) grew = true
+        }
+        return keys
+    }
 
     fun tabName(key: String): String =
         if (key == ALL_BOOKS) "All books" else collections.firstOrNull { it.key == key }?.name ?: "…"
@@ -77,12 +95,7 @@ data class LibraryUi(
 
     fun entriesIn(collectionKey: String?): List<BookEntry> {
         val root = collectionKey ?: return entries
-        val keys = HashSet<String>().apply { add(root) }
-        var grew = true
-        while (grew) {
-            grew = false
-            for (c in collections) if (c.parent in keys && keys.add(c.key)) grew = true
-        }
+        val keys = subtree(root)
         return entries.filter { e -> e.collections.any { it in keys } }
     }
 
@@ -130,6 +143,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _keys = MutableSharedFlow<ReaderKey>(extraBufferCapacity = 8)
     val keys: SharedFlow<ReaderKey> = _keys
 
+    private val AUTO_SYNC_AFTER_MS = 60 * 60 * 1000L
+
     private var client: ZoteroClient? = prefs.apiKey.takeIf { it.isNotBlank() }?.let { ZoteroClient(it) }
     private var syncJob: Job? = null
     private var lastSaved = 0L
@@ -164,7 +179,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 collections = cached?.collections.orEmpty(),
                 tabs = prefs.tabs(lib.storageId),
                 activeTab = prefs.activeTab(lib.storageId),
-                synced = cached != null && cached.version > 0,
+                collectionsLoaded = cached != null,
+                syncedTabs = cached?.syncedCollections.orEmpty(),
+                loadingTabs = emptySet(),
                 gridView = prefs.gridView,
                 sort = prefs.sortOrder,
                 onlineCovers = prefs.onlineCovers,
@@ -172,7 +189,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         refreshLocalState()
-        if (syncAfter) sync()
+        if (!syncAfter) return
+        // Keep Zotero requests down: on start, only sync when the cache is missing or stale,
+        // or an open tab has never been loaded.
+        val ui = _library.value
+        val stale = System.currentTimeMillis() - prefs.lastSync(lib.storageId) > AUTO_SYNC_AFTER_MS
+        when {
+            cached == null || stale -> sync()
+            ui.tabs.any { !ui.isLoaded(it) } -> syncTabs(ui.tabs.filter { !ui.isLoaded(it) })
+        }
     }
 
     private fun refreshLocalState() {
@@ -327,54 +352,128 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { showLibrary(lib, syncAfter = true) }
     }
 
-    fun sync(full: Boolean = false) {
+    /** Refresh: the collection list, then the books of every open tab. */
+    fun sync(full: Boolean = false) = runSync(tabs = null, refreshCollections = true, full = full)
+
+    /** Fetches the books of just these tabs (e.g. a newly opened collection). */
+    private fun syncTabs(tabs: List<String>) = runSync(tabs = tabs, refreshCollections = false, full = false)
+
+    /** Tabs requested while a sync was running; picked up when it finishes. */
+    private val pendingTabs = LinkedHashSet<String>()
+
+    private fun runSync(tabs: List<String>?, refreshCollections: Boolean, full: Boolean) {
         val c = client ?: return
         val lib = _library.value.current ?: return
-        if (syncJob?.isActive == true) return
+        if (syncJob?.isActive == true) {
+            pendingTabs.addAll(tabs ?: _library.value.tabs)
+            return
+        }
         syncJob = viewModelScope.launch {
             _library.update { it.copy(syncing = true, error = null, syncMessage = "Syncing…") }
             try {
-                val cached = if (full) null else repo.load(lib)
-                // Groups are listed alongside the user's library.
-                val groups = runCatching { c.groups(prefs.userId) }.getOrNull()
-                val res = c.syncEpubs(lib, cached?.entries, cached?.version ?: 0) { msg ->
-                    _library.update { it.copy(syncMessage = msg) }
+                val cached = repo.load(lib)
+                var entries = if (full) emptyList() else cached?.entries ?: _library.value.entries
+                var version = if (full) 0L else cached?.version ?: 0L
+                var synced = if (full) emptySet() else cached?.syncedCollections.orEmpty()
+                var collections = cached?.collections ?: _library.value.collections
+                var groups = repo.load(userLibrary())?.groups.orEmpty()
+
+                if (refreshCollections || !_library.value.collectionsLoaded) {
+                    _library.update { it.copy(syncMessage = "Fetching collections…") }
+                    runCatching { c.groups(prefs.userId) }.getOrNull()?.let { groups = it }
+                    collections = c.collections(lib)
+                    applyCollections(lib, collections, groups)
                 }
-                val userCache = repo.load(userLibrary())
-                val keepGroups = groups ?: userCache?.groups.orEmpty()
-                repo.save(lib, LibraryRepository.Cached(res.entries, res.version, keepGroups, res.collections))
-                if (lib.type != "user" && groups != null) {
-                    // Group list is kept with the user's own library cache.
-                    val u = userCache ?: LibraryRepository.Cached(emptyList(), 0, groups)
-                    repo.save(userLibrary(), u.copy(groups = groups))
+
+                suspend fun save() =
+                    repo.save(lib, LibraryRepository.Cached(entries, version, groups, collections, synced))
+
+                var todo: List<String> = tabs ?: _library.value.tabs
+                while (todo.isNotEmpty()) {
+                    for (tab in todo) {
+                        if (tab !in _library.value.tabs && tabs == null) continue
+                        _library.update { it.copy(loadingTabs = it.loadingTabs + tab) }
+                        try {
+                            if (tab == LibraryUi.ALL_BOOKS) {
+                                val res = c.syncEpubs(lib, entries.takeIf { version > 0 }, version) { msg ->
+                                    _library.update { it.copy(syncMessage = msg) }
+                                }
+                                entries = res.entries
+                                version = res.version
+                                synced = synced + tab
+                            } else {
+                                val keys = _library.value.subtree(tab)
+                                for ((i, key) in keys.withIndex()) {
+                                    val name = collections.firstOrNull { it.key == key }?.name ?: "collection"
+                                    val prefix = if (keys.size > 1) "$name (${i + 1}/${keys.size}): " else "$name: "
+                                    _library.update { it.copy(syncMessage = prefix + "fetching…") }
+                                    val fetched = c.collectionEpubs(lib, key) { msg ->
+                                        _library.update { it.copy(syncMessage = prefix + msg) }
+                                    }
+                                    entries = mergeCollection(entries, fetched, key)
+                                    synced = synced + key
+                                }
+                                synced = synced + tab
+                            }
+                        } finally {
+                            _library.update { it.copy(loadingTabs = it.loadingTabs - tab) }
+                        }
+                        // Show each tab as soon as it is loaded.
+                        _library.update { it.copy(entries = entries, syncedTabs = synced) }
+                        save()
+                        refreshLocalState()
+                    }
+                    todo = pendingTabs.toList()
+                    pendingTabs.clear()
                 }
-                _library.update {
-                    if (it.current != lib) return@update it.copy(libraries = listOf(userLibrary()) + keepGroups)
-                    // Close tabs whose collection was deleted in Zotero.
-                    val active = it.tabs.getOrNull(it.activeTab)
-                    var tabs = it.tabs.filter { k -> k == LibraryUi.ALL_BOOKS || res.collections.any { c -> c.key == k } }
-                    // A library without collections has nothing to choose: show all books.
-                    if (tabs.isEmpty() && res.collections.isEmpty()) tabs = listOf(LibraryUi.ALL_BOOKS)
-                    val activeTab = tabs.indexOf(active).coerceAtLeast(0)
-                    prefs.setTabs(lib.storageId, tabs, activeTab)
-                    it.copy(
-                        entries = res.entries,
-                        collections = res.collections,
-                        tabs = tabs,
-                        activeTab = activeTab,
-                        synced = true,
-                        libraries = listOf(userLibrary()) + keepGroups,
-                    )
-                }
-                refreshLocalState()
+                save()
+                prefs.setLastSync(lib.storageId, System.currentTimeMillis())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _library.update { it.copy(error = e.message ?: e.toString()) }
+                val msg = if (e is com.zotspeed.data.ZoteroException && e.code == 429) {
+                    "Zotero asked us to slow down. Try again in a minute."
+                } else e.message ?: e.toString()
+                _library.update { it.copy(error = msg) }
             } finally {
-                _library.update { it.copy(syncing = false, syncMessage = null) }
+                pendingTabs.clear()
+                _library.update { it.copy(syncing = false, syncMessage = null, loadingTabs = emptySet()) }
             }
         }
+    }
+
+    /** Updates the collection list and groups; closes tabs whose collection no longer exists. */
+    private fun applyCollections(lib: ZoteroLibrary, collections: List<ZoteroCollection>, groups: List<ZoteroLibrary>) {
+        _library.update {
+            if (it.current != lib) return@update it.copy(libraries = listOf(userLibrary()) + groups)
+            val active = it.tabs.getOrNull(it.activeTab)
+            var tabs = it.tabs.filter { k -> k == LibraryUi.ALL_BOOKS || collections.any { c -> c.key == k } }
+            // A library without collections has nothing to choose: show all books.
+            if (tabs.isEmpty() && collections.isEmpty()) tabs = listOf(LibraryUi.ALL_BOOKS)
+            val activeTab = tabs.indexOf(active).coerceAtLeast(0)
+            prefs.setTabs(lib.storageId, tabs, activeTab)
+            it.copy(
+                collections = collections,
+                collectionsLoaded = true,
+                tabs = tabs,
+                activeTab = activeTab,
+                libraries = listOf(userLibrary()) + groups,
+            )
+        }
+    }
+
+    /** Replaces what we know about collection [key] with a fresh fetch of it. */
+    private fun mergeCollection(entries: List<BookEntry>, fetched: List<BookEntry>, key: String): List<BookEntry> {
+        val fresh = fetched.associateBy { it.key }
+        val out = LinkedHashMap<String, BookEntry>()
+        for (e in entries) {
+            out[e.key] = if (e.key in fresh) e else if (key in e.collections) e.copy(collections = e.collections - key) else e
+        }
+        for (f in fetched) {
+            val old = out[f.key]
+            out[f.key] = f.copy(collections = (f.collections + old?.collections.orEmpty()).distinct())
+        }
+        return out.values.toList()
     }
 
     fun dismissError() = _library.update { it.copy(error = null) }
@@ -391,9 +490,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Collections, covers, view ----
 
     /** Opens [key] (a collection key or [LibraryUi.ALL_BOOKS]) in a tab, or switches to it if already open. */
-    fun openTab(key: String) = updateTabs { tabs, _ ->
-        val i = tabs.indexOf(key)
-        if (i >= 0) tabs to i else (tabs + key) to tabs.size
+    fun openTab(key: String) {
+        updateTabs { tabs, _ ->
+            val i = tabs.indexOf(key)
+            if (i >= 0) tabs to i else (tabs + key) to tabs.size
+        }
+        if (!_library.value.isLoaded(key)) syncTabs(listOf(key))
     }
 
     fun selectTab(index: Int) = updateTabs { tabs, _ -> tabs to index.coerceIn(0, (tabs.size - 1).coerceAtLeast(0)) }

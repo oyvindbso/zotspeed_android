@@ -283,10 +283,14 @@ fun LibraryScreen(vm: AppViewModel) {
 
         val showContinue = query.isEmpty() && ui.lastBook != null &&
             (ui.collection == null || inCollection.any { vm.bookIdFor(it) == ui.lastBook!!.first })
+        val activeTabKey = ui.tabs.getOrNull(ui.activeTab)
         val emptyText = when {
-            filtered.isNotEmpty() || ui.syncing -> null
-            ui.entries.isEmpty() -> "No EPUB files found in this library. EPUBs must be stored in Zotero storage (not WebDAV or linked files)."
-            inCollection.isEmpty() -> "No EPUBs in this collection."
+            filtered.isNotEmpty() -> null
+            activeTabKey != null && activeTabKey in ui.loadingTabs -> "Loading “${ui.tabName(activeTabKey)}” from Zotero…"
+            ui.tabs.isEmpty() -> if (ui.syncing) "Fetching your collections…" else null
+            activeTabKey != null && !ui.isLoaded(activeTabKey) ->
+                if (ui.syncing) "Waiting to load this collection…" else "This collection hasn't been loaded yet. Tap the sync button."
+            inCollection.isEmpty() -> "No EPUBs in this collection. EPUBs must be stored in Zotero storage (not WebDAV or linked files)."
             else -> "No matches."
         }
 
@@ -350,8 +354,10 @@ fun LibraryScreen(vm: AppViewModel) {
         val prompt = ui.needsCollectionChoice
         CollectionDialog(
             title = if (prompt) "Choose a collection" else "Open a collection",
+            prompt = prompt,
             entries = ui.entries,
             collections = ui.collections,
+            synced = ui.syncedTabs,
             openKeys = ui.tabs.toSet(),
             // Dismissing the first-time prompt falls back to all books.
             onDismiss = { showCollections = false; if (prompt) vm.openTab(LibraryUi.ALL_BOOKS) },
@@ -582,27 +588,33 @@ private fun BookRow(
 @Composable
 private fun CollectionDialog(
     title: String,
+    prompt: Boolean,
     entries: List<BookEntry>,
     collections: List<ZoteroCollection>,
+    synced: Set<String>,
     openKeys: Set<String>,
     onDismiss: () -> Unit,
     onSelect: (String?) -> Unit,
 ) {
-    val rows = remember(entries, collections) {
+    data class Row(val c: ZoteroCollection, val depth: Int, val label: String)
+    val rows = remember(entries, collections, synced) {
         val children = collections.groupBy { it.parent }
-        val booksIn = HashMap<String, MutableSet<String>>()
-        for (e in entries) for (c in e.collections) booksIn.getOrPut(c) { HashSet() }.add(e.key)
-        fun subtree(key: String): Set<String> {
-            val set = HashSet(booksIn[key].orEmpty())
-            children[key]?.forEach { set.addAll(subtree(it.key)) }
-            return set
-        }
-        val out = ArrayList<Triple<ZoteroCollection, Int, Int>>() // collection, depth, count
+        fun subtree(key: String): List<ZoteroCollection> =
+            collections.filter { it.key == key } + children[key].orEmpty().flatMap { subtree(it.key) }
+        val out = ArrayList<Row>()
         fun walk(parent: String?, depth: Int) {
             for (c in children[parent].orEmpty().sortedBy { it.name.lowercase() }) {
-                val count = subtree(c.key).size
-                if (count == 0) continue
-                out += Triple(c, depth, count)
+                val sub = subtree(c.key)
+                val keys = sub.map { it.key }.toSet()
+                // Loaded collections show their EPUB count; others Zotero's item count (no requests needed).
+                val label = if (LibraryUi.ALL_BOOKS in synced || keys.all { it in synced }) {
+                    val n = entries.count { e -> e.collections.any { it in keys } }
+                    if (n == 1) "1 EPUB" else "$n EPUBs"
+                } else {
+                    val n = sub.sumOf { it.numItems }
+                    if (n == 1) "1 item" else "$n items"
+                }
+                out += Row(c, depth, label)
                 walk(c.key, depth + 1)
             }
         }
@@ -612,27 +624,31 @@ private fun CollectionDialog(
     val colors = MaterialTheme.colorScheme
     FullDialog(title, onDismiss) {
         LazyColumn(Modifier.fillMaxSize()) {
-            item {
-                CollectionRow(
-                    Icons.Default.LibraryBooks, "All books", entries.size, 0, LibraryUi.ALL_BOOKS in openKeys,
-                ) { onSelect(null) }
-            }
-            items(rows, key = { it.first.key }) { (c, depth, count) ->
-                val open = c.key in openKeys
-                CollectionRow(
-                    if (open) Icons.Default.FolderOpen else Icons.Default.Folder,
-                    c.name, count, depth, open,
-                ) { onSelect(c.key) }
-            }
-            if (rows.isEmpty()) {
+            if (prompt) {
                 item {
                     Text(
-                        "No collections contain EPUBs. If you just changed them in Zotero, tap the sync button.",
+                        "Only the collections you open are synced, which keeps requests to Zotero low. " +
+                            "You can open more later with +.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onBackground.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
+            }
+            items(rows, key = { it.c.key }) { r ->
+                val open = r.c.key in openKeys
+                CollectionRow(
+                    if (open) Icons.Default.FolderOpen else Icons.Default.Folder,
+                    r.c.name, r.label, r.depth, open,
+                ) { onSelect(r.c.key) }
+            }
+            item {
+                CollectionRow(
+                    Icons.Default.LibraryBooks, "All books",
+                    if (LibraryUi.ALL_BOOKS in synced) "${entries.size} EPUBs" else "whole library",
+                    0, LibraryUi.ALL_BOOKS in openKeys,
+                    subtitle = if (LibraryUi.ALL_BOOKS in synced) null else "Syncs every attachment in the library: slow for big libraries",
+                ) { onSelect(null) }
             }
         }
     }
@@ -704,9 +720,10 @@ private fun CollectionTabs(
 private fun CollectionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     name: String,
-    count: Int,
+    label: String,
     depth: Int,
     selected: Boolean,
+    subtitle: String? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -720,14 +737,18 @@ private fun CollectionRow(
     ) {
         Icon(icon, null, Modifier.size(18.dp), tint = colors.primary)
         Spacer(Modifier.width(10.dp))
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text("$count", style = MaterialTheme.typography.labelSmall, color = colors.onBackground.copy(alpha = 0.55f))
+        Column(Modifier.weight(1f)) {
+            Text(
+                name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.onBackground.copy(alpha = 0.55f))
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onBackground.copy(alpha = 0.55f))
     }
 }

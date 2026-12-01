@@ -17,6 +17,8 @@ class LibraryRepository(context: Context) {
         val version: Long,
         val groups: List<ZoteroLibrary>,
         val collections: List<ZoteroCollection> = emptyList(),
+        /** Collections (and "*" for the whole library) whose books have been fetched. */
+        val syncedCollections: Set<String> = emptySet(),
     )
 
     private fun cacheFile(lib: ZoteroLibrary) = File(root, "library_${lib.storageId}.json")
@@ -34,6 +36,9 @@ class LibraryRepository(context: Context) {
                 // Caches from before collections/ISBNs were stored need a full re-sync.
                 version = if (o.optInt("schema") >= SCHEMA) o.optLong("version") else 0L,
                 collections = (0 until cols.length()).map { ZoteroCollection.fromJson(cols.getJSONObject(it)) },
+                syncedCollections = o.optJSONArray("syncedCollections").strings().toSet()
+                    // Older caches were full-library syncs.
+                    .ifEmpty { if (o.optLong("version") > 0) setOf("*") else emptySet() },
                 groups = (0 until groups.length()).map {
                     val g = groups.getJSONObject(it)
                     ZoteroLibrary("group", g.getLong("id"), g.getString("name"))
@@ -47,6 +52,7 @@ class LibraryRepository(context: Context) {
             .put("schema", SCHEMA)
             .put("version", c.version)
             .put("collections", JSONArray().apply { c.collections.forEach { put(it.toJson()) } })
+            .put("syncedCollections", JSONArray(c.syncedCollections.toList()))
             .put("entries", JSONArray().apply { c.entries.forEach { put(it.toJson()) } })
             .put("groups", JSONArray().apply {
                 c.groups.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) }

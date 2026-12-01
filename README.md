@@ -46,10 +46,13 @@ The app lists every EPUB attachment in your library as a grid of covers. You can
 button at the top. Use the dropdown in the top-left corner to switch to a group library. Tap a book to download it
 and start reading. Long-press a downloaded book to remove it from the device.
 
-- **Collections and tabs:** the first time you open a library, the app asks which Zotero collection
-  to open. Each collection you open becomes a tab. Tap **+** to open another collection next to it, tap a tab to switch to it,
-  and tap ✕ on the active tab to close it. Closing the last tab asks you to choose a collection again. Tabs include books in
-  subcollections, are remembered for each library, and collections without EPUBs are hidden from the picker.
+- **Collections and tabs:** when you open a library, the app first downloads only the list of collections and asks
+  which one to open. It then syncs just that collection and its subcollections: one request per 100 attachments,
+  plus one per 50 books for titles and authors. This keeps you well inside Zotero's rate limits, even with a large library.
+  Each collection you open becomes a tab. Tap **+** to open another collection; only that new collection is fetched.
+  Tap ✕ on the active tab to close it. Tabs are remembered for each library. **All books** is still available
+  (it's at the bottom of the picker), but it syncs every attachment in the library. On app start the library is only
+  re-synced if the last sync was more than an hour ago. The ⟳ button always syncs the open tabs.
   **⋮ → Download all shown** downloads every book in the current tab, so you can read it offline.
 - **Sorting:** the sort button (☰) sorts books by **title**, **author**, or **year**. Tap the active key again,
   or tick **Reverse order**, to reverse the order: Z–A, or newest first. Books without an author or year always go

@@ -45,6 +45,7 @@ class CoverScreenRenderTest {
 
     @Before
     fun setUp() {
+        com.zotspeed.data.ZoteroClient.testBaseUrl = "http://127.0.0.1:9" // no real API calls
         assumeTrue(outDir != null)
         outDir!!.mkdirs()
     }
@@ -96,12 +97,12 @@ class CoverScreenRenderTest {
             )
         }
         File(app.filesDir, "library_user_1.json").writeText(
-            JSONObject().put("schema", 2).put("version", 5).put("entries", entries)
+            JSONObject().put("schema", 2).put("version", 0).put("syncedCollections", JSONArray().put("C1")).put("entries", entries)
                 .put(
                     "collections", JSONArray()
-                        .put(JSONObject().put("key", "C1").put("name", "Fiction").put("parent", JSONObject.NULL))
-                        .put(JSONObject().put("key", "C2").put("name", "Non-fiction").put("parent", JSONObject.NULL))
-                        .put(JSONObject().put("key", "C3").put("name", "Thesis reading").put("parent", "C2"))
+                        .put(JSONObject().put("key", "C1").put("name", "Fiction").put("parent", JSONObject.NULL).put("numItems", 41))
+                        .put(JSONObject().put("key", "C2").put("name", "Non-fiction").put("parent", JSONObject.NULL).put("numItems", 230))
+                        .put(JSONObject().put("key", "C3").put("name", "Thesis reading").put("parent", "C2").put("numItems", 17))
                 )
                 .put("groups", JSONArray().put(JSONObject().put("id", 9).put("name", "Reading group"))).toString()
         )
@@ -125,6 +126,7 @@ class CoverScreenRenderTest {
         save("02c_add_tab", dialog = true)
         rule.onNodeWithText("Thesis reading").performClick()
         repeat(10) { Thread.sleep(100); rule.mainClock.advanceTimeBy(100); rule.waitForIdle() }
+        vm.dismissError()
         save("02d_two_tabs")
         rule.onNodeWithText("Fiction").performClick()
         vm.selectTab(0)

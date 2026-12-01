@@ -104,6 +104,11 @@ class Prefs(context: Context) {
         putInt("activeTab_$libraryId", active)
     }
 
+    /** When the library was last synced (ms), to avoid re-syncing on every app start. */
+    fun lastSync(libraryId: String): Long = sp.getLong("lastSync_$libraryId", 0L)
+
+    fun setLastSync(libraryId: String, time: Long) = sp.edit { putLong("lastSync_$libraryId", time) }
+
     fun activeTab(libraryId: String): Int = sp.getInt("activeTab_$libraryId", 0)
 
     /** Selected collection key per library (0.3; superseded by tabs). */

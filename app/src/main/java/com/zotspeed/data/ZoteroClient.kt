@@ -58,11 +58,19 @@ data class BookEntry(
 }
 
 /** A Zotero collection; [parent] is the key of the parent collection, if any. */
-data class ZoteroCollection(val key: String, val name: String, val parent: String?) {
-    fun toJson(): JSONObject = JSONObject().put("key", key).put("name", name).put("parent", parent ?: JSONObject.NULL)
+data class ZoteroCollection(
+    val key: String,
+    val name: String,
+    val parent: String?,
+    /** Number of top-level items (all types) Zotero reports for the collection. */
+    val numItems: Int = 0,
+) {
+    fun toJson(): JSONObject = JSONObject().put("key", key).put("name", name)
+        .put("parent", parent ?: JSONObject.NULL).put("numItems", numItems)
 
     companion object {
-        fun fromJson(o: JSONObject) = ZoteroCollection(o.getString("key"), o.optString("name"), o.optStringOrNull("parent"))
+        fun fromJson(o: JSONObject) =
+            ZoteroCollection(o.getString("key"), o.optString("name"), o.optStringOrNull("parent"), o.optInt("numItems"))
     }
 }
 
@@ -75,7 +83,7 @@ internal fun JSONObject.optStringOrNull(name: String): String? =
 /**
  * Small client for the Zotero Web API v3 (https://www.zotero.org/support/dev/web_api/v3/start).
  */
-class ZoteroClient(private val apiKey: String, private val baseUrl: String = BASE) {
+class ZoteroClient(private val apiKey: String, private val baseUrl: String = testBaseUrl ?: BASE) {
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -154,7 +162,45 @@ class ZoteroClient(private val apiKey: String, private val baseUrl: String = BAS
         }
     }
 
-    data class SyncResult(val entries: List<BookEntry>, val version: Long, val collections: List<ZoteroCollection>)
+    data class SyncResult(val entries: List<BookEntry>, val version: Long)
+
+    /**
+     * EPUB attachments in one collection (not its subcollections). The collection's item list
+     * includes child attachments, so this costs one request per 100 attachments plus one per
+     * 50 parent items for titles/authors — far less than syncing the whole library.
+     */
+    suspend fun collectionEpubs(lib: ZoteroLibrary, collectionKey: String, onProgress: (String) -> Unit = {}): List<BookEntry> {
+        val epubs = ArrayList<JSONObject>()
+        var start = 0
+        while (true) {
+            val (body, resp) = getJson("${lib.prefix}/collections/$collectionKey/items?itemType=attachment&limit=100&start=$start")
+            val arr = JSONArray(body)
+            for (i in 0 until arr.length()) {
+                val d = arr.getJSONObject(i).getJSONObject("data")
+                if (isDownloadableEpub(d)) epubs += d
+            }
+            start += arr.length()
+            val total = resp.header("Total-Results")?.toIntOrNull() ?: 0
+            if (arr.length() == 0 || start >= total) break
+            onProgress("Fetching attachments $start/$total…")
+        }
+        val parentKeys = epubs.mapNotNull { it.optStringOrNull("parentItem") }.distinct()
+        val parents = HashMap<String, JSONObject>()
+        parentKeys.chunked(50).forEachIndexed { i, chunk ->
+            onProgress("Fetching book details ${i * 50}/${parentKeys.size}…")
+            val (body, _) = getJson("${lib.prefix}/items?itemKey=${chunk.joinToString(",")}&limit=50")
+            val arr = JSONArray(body)
+            for (j in 0 until arr.length()) {
+                val d = arr.getJSONObject(j).getJSONObject("data")
+                parents[d.getString("key")] = d
+            }
+        }
+        return epubs.map { d ->
+            val e = entryFrom(d, d.optStringOrNull("parentItem")?.let { parents[it] })
+            // Child attachments carry no collections of their own; we know where we found them.
+            e.copy(collections = (e.collections + collectionKey).distinct())
+        }
+    }
 
     suspend fun collections(lib: ZoteroLibrary): List<ZoteroCollection> {
         val out = ArrayList<ZoteroCollection>()
@@ -166,7 +212,8 @@ class ZoteroClient(private val apiKey: String, private val baseUrl: String = BAS
                 val d = arr.getJSONObject(i).getJSONObject("data")
                 // parentCollection is `false` for top-level collections.
                 val parent = d.opt("parentCollection") as? String
-                out += ZoteroCollection(d.getString("key"), d.optString("name"), parent)
+                val numItems = arr.getJSONObject(i).optJSONObject("meta")?.optInt("numItems") ?: 0
+                out += ZoteroCollection(d.getString("key"), d.optString("name"), parent, numItems)
             }
             start += arr.length()
             val total = resp.header("Total-Results")?.toIntOrNull() ?: 0
@@ -257,9 +304,7 @@ class ZoteroClient(private val apiKey: String, private val baseUrl: String = BAS
             }
         }
 
-        onProgress("Fetching collections…")
-        val collections = collections(lib)
-        return SyncResult(result.values.sortedBy { it.title.lowercase() }, libraryVersion, collections)
+        return SyncResult(result.values.sortedBy { it.title.lowercase() }, libraryVersion)
     }
 
     private fun isDownloadableEpub(data: JSONObject): Boolean {
@@ -340,5 +385,10 @@ class ZoteroClient(private val apiKey: String, private val baseUrl: String = BAS
 
     companion object {
         const val BASE = "https://api.zotero.org"
+
+        /** Tests point the app at a mock server. */
+        @androidx.annotation.VisibleForTesting
+        @Volatile
+        var testBaseUrl: String? = null
     }
 }
