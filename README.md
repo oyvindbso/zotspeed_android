@@ -14,6 +14,9 @@ can, for example, speed-read a chapter and then flip to pages to re-read a parag
 | 📖 **Pages** | Standard paging. Tap the right or left edge, or swipe, to turn pages; tap the middle to show or hide the controls. The whole chapter is laid out once and split at line boundaries, so lines are never cut off. |
 | ↕ **Scroll** | One chapter at a time as a continuous scroll, with previous and next chapter buttons. |
 
+**Text size:** pinch with two fingers in Pages or Scroll mode to make the text bigger or smaller (12–72). The current
+size shows briefly while you pinch. You can also set it, and the one-word size (up to 120), under **Aa** in the reader.
+
 The volume keys turn pages in Pages mode, scroll in Scroll mode, and play/pause (down) or go
 back a sentence (up) in One-word mode. You can turn this off in the reading settings.
 

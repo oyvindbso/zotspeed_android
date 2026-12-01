@@ -116,7 +116,9 @@ fun PagedReader(
     onPosition: (Position) -> Unit,
     onChapter: (index: Int, atEnd: Boolean) -> Unit,
     onToggleChrome: () -> Unit,
+    onTextSize: (Int) -> Unit,
 ) {
+    val currentTextSp by rememberUpdatedState(settings.textFontSp)
     val colors = MaterialTheme.colorScheme
     val style = bodyStyle(settings)
     val density = LocalDensity.current
@@ -130,9 +132,10 @@ fun PagedReader(
         val w = constraints.maxWidth - 2 * hPad
         val h = (constraints.maxHeight - 2 * vPad - with(density) { footerHeight.roundToPx() }).toFloat()
         val measureStyle = style.copy(color = colors.onBackground)
-        val pagination by produceState<Pagination?>(null, chapter, w, h, measureStyle) {
-            value = null
-            value = withContext(Dispatchers.Default) {
+        // Keeps showing the previous layout while a new text size is laid out (no flicker while
+        // pinching); only a different chapter shows the spinner.
+        val pagination by produceState<Pair<Chapter, Pagination>?>(null, chapter, w, h, measureStyle) {
+            value = chapter to withContext(Dispatchers.Default) {
                 val measurer = TextMeasurer(fontResolver, density, layoutDirection, cacheSize = 0)
                 val layout = measurer.measure(
                     chapterAnnotated(chapter),
@@ -142,7 +145,7 @@ fun PagedReader(
                 Pagination.compute(layout, h.coerceAtLeast(1f))
             }
         }
-        val pg = pagination
+        val pg = pagination?.takeIf { it.first === chapter }?.second
         if (pg == null) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
             return@BoxWithConstraints
@@ -176,6 +179,7 @@ fun PagedReader(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .pinchTextSize({ currentTextSp }, onTextSize)
                     .pointerInput(pg) {
                         detectTapGestures { o ->
                             val x = o.x / size.width
@@ -223,5 +227,6 @@ fun PagedReader(
                 )
             }
         }
+        TextSizeBadge(settings.textFontSp, Modifier.fillMaxSize())
     }
 }

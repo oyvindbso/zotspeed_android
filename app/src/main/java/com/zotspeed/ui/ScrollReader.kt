@@ -4,6 +4,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,7 +49,9 @@ fun ScrollReader(
     onPosition: (Position) -> Unit,
     onChapter: (Int) -> Unit,
     onToggleChrome: () -> Unit,
+    onTextSize: (Int) -> Unit,
 ) {
+    val currentTextSp by rememberUpdatedState(settings.textFontSp)
     val style = bodyStyle(settings)
     val headingStyle = style.copy(fontWeight = FontWeight.Bold, fontSize = style.fontSize * 1.15f, textIndent = TextIndent.None)
     // Item 0 is the "previous chapter" row; paragraphs start at item 1.
@@ -82,36 +85,40 @@ fun ScrollReader(
         }
     }
 
-    LazyColumn(
-        state = state,
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures(onTap = { onToggleChrome() }) },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        item("prev") {
-            if (chapterIndex > 0) {
-                ChapterNavButton(back = true, label = "Previous chapter") { onChapter(chapterIndex - 1) }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier
+                .fillMaxSize()
+                .pinchTextSize({ currentTextSp }, onTextSize)
+                .pointerInput(Unit) { detectTapGestures(onTap = { onToggleChrome() }) },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item("prev") {
+                if (chapterIndex > 0) {
+                    ChapterNavButton(back = true, label = "Previous chapter") { onChapter(chapterIndex - 1) }
+                }
             }
-        }
-        itemsIndexed(chapter.paragraphs) { _, p ->
-            Text(
-                p.text,
-                style = if (p.heading) headingStyle else style,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (p.heading) 8.dp else 0.dp),
-            )
-        }
-        item("next") {
-            if (chapterIndex + 1 < chapterCount) {
-                ChapterNavButton(back = false, label = "Next chapter") { onChapter(chapterIndex + 1) }
-            } else {
+            itemsIndexed(chapter.paragraphs) { _, p ->
                 Text(
-                    "The end",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    p.text,
+                    style = if (p.heading) headingStyle else style,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (p.heading) 8.dp else 0.dp),
                 )
             }
+            item("next") {
+                if (chapterIndex + 1 < chapterCount) {
+                    ChapterNavButton(back = false, label = "Next chapter") { onChapter(chapterIndex + 1) }
+                } else {
+                    Text(
+                        "The end",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    )
+                }
+            }
         }
+        TextSizeBadge(settings.textFontSp, Modifier.fillMaxSize())
     }
 }
 

@@ -116,6 +116,7 @@ fun ReaderScreen(vm: AppViewModel) {
                                 onPosition = vm::setPosition,
                                 onChapter = { i, atEnd -> vm.goToChapter(i, atEnd) },
                                 onToggleChrome = { chromeVisible = !chromeVisible },
+                                onTextSize = { sp -> vm.updateSettings { it.copy(textFontSp = sp) } },
                             )
                             ReadMode.SCROLL -> ScrollReader(
                                 chapter = chapter,
@@ -127,6 +128,7 @@ fun ReaderScreen(vm: AppViewModel) {
                                 onPosition = vm::setPosition,
                                 onChapter = { i -> vm.goToChapter(i) },
                                 onToggleChrome = { chromeVisible = !chromeVisible },
+                                onTextSize = { sp -> vm.updateSettings { it.copy(textFontSp = sp) } },
                             )
                         }
                     }

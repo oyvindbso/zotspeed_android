@@ -51,7 +51,8 @@ fun bodyStyle(s: ReaderSettings): TextStyle = TextStyle(
     lineHeight = (s.textFontSp * s.lineSpacing).sp,
     fontFamily = if (s.serif) FontFamily.Serif else FontFamily.SansSerif,
     color = MaterialTheme.colorScheme.onBackground,
-    textIndent = TextIndent(firstLine = 1.4.em),
+    // 1.4 em, but capped so large text on the narrow cover screen isn't pushed off the first line.
+    textIndent = TextIndent(firstLine = minOf(s.textFontSp * 1.4f, 24f).sp),
     // Greedy line breaking: cheap for whole-chapter layouts and stable across pages.
     lineBreak = LineBreak.Simple,
 )
@@ -127,10 +128,15 @@ fun ReaderSettingsDialog(settings: ReaderSettings, onChange: ((ReaderSettings) -
             SliderRow("Speed: ${settings.wpm} wpm", settings.wpm.toFloat(), 100f..1000f, steps = 0) { v ->
                 onChange { it.copy(wpm = (v / 25).roundToInt() * 25) }
             }
-            SliderRow("One-word size: ${settings.rsvpFontSp}", settings.rsvpFontSp.toFloat(), 20f..80f, steps = 0) { v ->
+            SliderRow("One-word size: ${settings.rsvpFontSp}", settings.rsvpFontSp.toFloat(), 20f..120f, steps = 0) { v ->
                 onChange { it.copy(rsvpFontSp = v.roundToInt()) }
             }
-            SliderRow("Text size: ${settings.textFontSp}", settings.textFontSp.toFloat(), 12f..32f, steps = 0) { v ->
+            SliderRow(
+                "Text size: ${settings.textFontSp}  (or pinch in the text)",
+                settings.textFontSp.toFloat(),
+                MIN_TEXT_SP.toFloat()..MAX_TEXT_SP.toFloat(),
+                steps = 0,
+            ) { v ->
                 onChange { it.copy(textFontSp = v.roundToInt()) }
             }
             SliderRow("Line spacing: ${"%.2f".format(settings.lineSpacing)}", settings.lineSpacing, 1.1f..2.0f, steps = 0) { v ->
