@@ -92,6 +92,9 @@ fun ReaderScreen(vm: AppViewModel) {
                             onToc = { showToc = true },
                             onSettings = { showSettings = true },
                         )
+                    } else if (mode == ReadMode.RSVP) {
+                        // Keep the bar's space while playing so the word never moves.
+                        Spacer(Modifier.height(TOP_BAR_HEIGHT))
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (mode) {
@@ -134,7 +137,7 @@ fun ReaderScreen(vm: AppViewModel) {
                     }
                     if (showChrome) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                            Modifier.fillMaxWidth().height(STATUS_HEIGHT).padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -152,6 +155,8 @@ fun ReaderScreen(vm: AppViewModel) {
                                 color = colors.onBackground.copy(alpha = 0.6f),
                             )
                         }
+                    } else if (mode == ReadMode.RSVP) {
+                        Spacer(Modifier.height(STATUS_HEIGHT))
                     }
                 }
 
@@ -171,6 +176,9 @@ fun ReaderScreen(vm: AppViewModel) {
     }
 }
 
+private val TOP_BAR_HEIGHT = 44.dp
+private val STATUS_HEIGHT = 20.dp
+
 @Composable
 private fun TopBar(
     mode: ReadMode,
@@ -179,7 +187,7 @@ private fun TopBar(
     onToc: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(TOP_BAR_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Library") }
         Spacer(Modifier.weight(1f))
         Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {

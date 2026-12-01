@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -138,12 +139,15 @@ fun RsvpReader(
         return
     }
 
-    Column(Modifier.fillMaxSize()) {
-        // Word area: tap to play/pause, swipe to step through words while paused.
+    // The word is pinned at a fixed height in the reader; the paused controls are drawn below it
+    // as an overlay, so pausing or playing never moves the word.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wordCenter = maxHeight * WORD_CENTER
+
+        // Gesture layer for the whole area: tap to play/pause, swipe to step through words.
         Box(
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .pointerInput(words) {
                     detectTapGestures(onTap = { setPlaying(!playing) })
                 }
@@ -163,63 +167,76 @@ fun RsvpReader(
                         },
                     )
                 },
+        )
+
+        // Centred on a fixed line, whatever else is on screen.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(wordCenter * 2)
+                .testTag("rsvpWord"),
             contentAlignment = Alignment.Center,
         ) {
             WordDisplay(words[index].text, settings)
         }
 
-        if (!playing) {
-            if (settings.rsvpContext) {
-                SentenceContext(words, index, Modifier.padding(horizontal = 12.dp))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            if (!playing) {
+                if (settings.rsvpContext) {
+                    SentenceContext(words, index, Modifier.padding(horizontal = 12.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { setIndex(Rsvp.previousSentenceStart(words, index)) }) {
+                        Icon(Icons.Default.FastRewind, "Previous sentence")
+                    }
+                    IconButton(onClick = { setIndex(index - 1) }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous word")
+                    }
+                    FilledIconButton(onClick = { setPlaying(true) }) { Icon(Icons.Default.PlayArrow, "Play") }
+                    IconButton(onClick = { setIndex(index + 1) }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next word")
+                    }
+                    IconButton(onClick = { setIndex(Rsvp.nextSentenceStart(words, index)) }) {
+                        Icon(Icons.Default.FastForward, "Next sentence")
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { onSettings { it.copy(wpm = (it.wpm - 25).coerceAtLeast(100)) } }, Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Remove, "Slower")
+                    }
+                    Text("${settings.wpm} wpm", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(84.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    IconButton(onClick = { onSettings { it.copy(wpm = (it.wpm + 25).coerceAtMost(1000)) } }, Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Add, "Faster")
+                    }
+                    val minutesLeft = ((words.size - index) / settings.wpm.toFloat())
+                    Text(
+                        " · ${if (minutesLeft < 1) "<1" else minutesLeft.toInt().toString()} min left",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onBackground.copy(alpha = 0.6f),
+                    )
+                }
             }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { setIndex(Rsvp.previousSentenceStart(words, index)) }) {
-                    Icon(Icons.Default.FastRewind, "Previous sentence")
-                }
-                IconButton(onClick = { setIndex(index - 1) }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous word")
-                }
-                FilledIconButton(onClick = { setPlaying(true) }) { Icon(Icons.Default.PlayArrow, "Play") }
-                IconButton(onClick = { setIndex(index + 1) }) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next word")
-                }
-                IconButton(onClick = { setIndex(Rsvp.nextSentenceStart(words, index)) }) {
-                    Icon(Icons.Default.FastForward, "Next sentence")
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { onSettings { it.copy(wpm = (it.wpm - 25).coerceAtLeast(100)) } }, Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Remove, "Slower")
-                }
-                Text("${settings.wpm} wpm", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(84.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton(onClick = { onSettings { it.copy(wpm = (it.wpm + 25).coerceAtMost(1000)) } }, Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Add, "Faster")
-                }
-                val minutesLeft = ((words.size - index) / settings.wpm.toFloat())
-                Text(
-                    " · ${if (minutesLeft < 1) "<1" else minutesLeft.toInt().toString()} min left",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onBackground.copy(alpha = 0.6f),
-                )
-            }
+            LinearProgressIndicator(
+                progress = { (index + 1f) / words.size },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = colors.primary.copy(alpha = 0.7f),
+                trackColor = colors.onBackground.copy(alpha = 0.08f),
+                drawStopIndicator = {},
+            )
         }
-        LinearProgressIndicator(
-            progress = { (index + 1f) / words.size },
-            modifier = Modifier.fillMaxWidth().height(2.dp),
-            color = colors.primary.copy(alpha = 0.7f),
-            trackColor = colors.onBackground.copy(alpha = 0.08f),
-            drawStopIndicator = {},
-        )
     }
 }
+
+/** Vertical position of the word, as a fraction of the reader height (upper part, clear of the controls). */
+private const val WORD_CENTER = 0.32f
 
 /**
  * Draws [word] so that its optimal recognition point sits at a fixed horizontal position,
