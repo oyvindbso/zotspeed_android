@@ -1,6 +1,7 @@
 package com.zotspeed.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -117,6 +118,7 @@ fun PagedReader(
     onChapter: (index: Int, atEnd: Boolean) -> Unit,
     onToggleChrome: () -> Unit,
     onTextSize: (Int) -> Unit,
+    onOpenChapters: () -> Unit,
 ) {
     val currentTextSp by rememberUpdatedState(settings.textFontSp)
     val colors = MaterialTheme.colorScheme
@@ -214,10 +216,14 @@ fun PagedReader(
                 Modifier.fillMaxWidth().height(footerHeight).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Always visible (even with the controls hidden): tap for the chapter list.
                 Text(
-                    "Ch ${chapterIndex + 1}/$chapterCount",
+                    "Ch ${chapterIndex + 1}/$chapterCount ▾",
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.onBackground.copy(alpha = 0.45f),
+                    color = colors.onBackground.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .clickable(onClick = onOpenChapters)
+                        .padding(vertical = 2.dp, horizontal = 4.dp),
                 )
                 Box(Modifier.weight(1f))
                 Text(

@@ -17,6 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.SwapVert
@@ -120,6 +123,7 @@ fun ReaderScreen(vm: AppViewModel) {
                                 onChapter = { i, atEnd -> vm.goToChapter(i, atEnd) },
                                 onToggleChrome = { chromeVisible = !chromeVisible },
                                 onTextSize = { sp -> vm.updateSettings { it.copy(textFontSp = sp) } },
+                                onOpenChapters = { showToc = true },
                             )
                             ReadMode.SCROLL -> ScrollReader(
                                 chapter = chapter,
@@ -136,25 +140,15 @@ fun ReaderScreen(vm: AppViewModel) {
                         }
                     }
                     if (showChrome) {
-                        Row(
-                            Modifier.fillMaxWidth().height(STATUS_HEIGHT).padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                chapter.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onBackground.copy(alpha = 0.6f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "${(book.progress(chapterIndex, pos.offset) * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onBackground.copy(alpha = 0.6f),
-                            )
-                        }
+                        ChapterBar(
+                            title = chapter.title,
+                            index = chapterIndex,
+                            count = book.chapters.size,
+                            percent = (book.progress(chapterIndex, pos.offset) * 100).toInt(),
+                            onPrevious = { vm.goToChapter(chapterIndex - 1) },
+                            onNext = { vm.goToChapter(chapterIndex + 1) },
+                            onOpenList = { showToc = true },
+                        )
                     } else if (mode == ReadMode.RSVP) {
                         Spacer(Modifier.height(STATUS_HEIGHT))
                     }
@@ -177,7 +171,64 @@ fun ReaderScreen(vm: AppViewModel) {
 }
 
 private val TOP_BAR_HEIGHT = 44.dp
-private val STATUS_HEIGHT = 20.dp
+private val STATUS_HEIGHT = 40.dp
+
+/**
+ * Bottom bar in every reading mode: ‹ previous chapter, the current chapter (tap for the
+ * chapter list), › next chapter, and overall progress.
+ */
+@Composable
+private fun ChapterBar(
+    title: String,
+    index: Int,
+    count: Int,
+    percent: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenList: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().height(STATUS_HEIGHT).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onPrevious, enabled = index > 0, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous chapter")
+        }
+        Surface(
+            onClick = onOpenList,
+            shape = RoundedCornerShape(50),
+            color = colors.surfaceContainerHigh,
+            modifier = Modifier.weight(1f).height(32.dp),
+        ) {
+            Row(Modifier.padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${index + 1}/$count",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Default.ArrowDropDown, "Choose chapter", Modifier.size(20.dp))
+            }
+        }
+        IconButton(onClick = onNext, enabled = index + 1 < count, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next chapter")
+        }
+        Text(
+            "$percent%",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onBackground.copy(alpha = 0.6f),
+            modifier = Modifier.padding(end = 8.dp),
+        )
+    }
+}
 
 @Composable
 private fun TopBar(
