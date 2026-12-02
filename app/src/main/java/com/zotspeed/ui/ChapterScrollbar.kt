@@ -1,8 +1,5 @@
 package com.zotspeed.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -10,16 +7,11 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,9 +32,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.zotspeed.epub.Chapter
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** Where the reader is in a chapter shown by [ScrollReader] (item 0 = header, 1..n = paragraphs). */
 private data class ScrollMetrics(val progress: Float, val thumbFraction: Float)
@@ -94,7 +84,7 @@ private suspend fun seek(state: LazyListState, chapter: Chapter, fraction: Float
 /**
  * Scrollbar for the current chapter on the right edge of scroll mode: the thumb shows the
  * position in the chapter and how much of it is on screen. Drag the thumb or tap the track to
- * jump; the chapter percentage shows next to the thumb while scrolling.
+ * jump.
  */
 @Composable
 fun ChapterScrollbar(state: LazyListState, chapter: Chapter, modifier: Modifier = Modifier) {
@@ -102,20 +92,12 @@ fun ChapterScrollbar(state: LazyListState, chapter: Chapter, modifier: Modifier 
     val m by remember(state, chapter) { derivedStateOf { metrics(state, chapter) } }
     val scope = rememberCoroutineScope()
     var dragging by remember { mutableStateOf(false) }
-    var showLabel by remember { mutableStateOf(false) }
     val active = dragging || state.isScrollInProgress
-    LaunchedEffect(active) {
-        if (active) showLabel = true else {
-            delay(1200)
-            showLabel = false
-        }
-    }
-    val percent = (m.progress * 100).roundToInt()
 
     BoxWithConstraints(
         modifier
             .fillMaxHeight()
-            .width(80.dp)
+            .width(18.dp)
             .padding(vertical = 6.dp),
     ) {
         val trackH = constraints.maxHeight.toFloat()
@@ -123,24 +105,6 @@ fun ChapterScrollbar(state: LazyListState, chapter: Chapter, modifier: Modifier 
         val thumbH = (m.thumbFraction * trackH).coerceAtLeast(minThumb).coerceAtMost(trackH)
         val thumbTop = m.progress * (trackH - thumbH)
         fun fractionAt(y: Float) = ((y - thumbH / 2) / (trackH - thumbH).coerceAtLeast(1f)).coerceIn(0f, 1f)
-
-        // Percentage label to the left of the thumb.
-        AnimatedVisibility(
-            showLabel,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset { androidx.compose.ui.unit.IntOffset(-18.dp.roundToPx(), (thumbTop + thumbH / 2 - 12.dp.toPx()).roundToInt()) },
-        ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = colors.inverseSurface.copy(alpha = 0.9f),
-                contentColor = colors.inverseOnSurface,
-            ) {
-                Text("$percent%", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
-            }
-        }
 
         // The track itself: a narrow touch area on the very right.
         Canvas(
