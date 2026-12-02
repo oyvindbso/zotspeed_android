@@ -23,8 +23,8 @@ android {
         applicationId = "com.zotspeed"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.12.1"
+        versionCode = 14
+        versionName = "0.12.2"
         buildConfigField("String", "ZOTERO_CLIENT_KEY", "\"${secret("ZOTERO_CLIENT_KEY")}\"")
         buildConfigField("String", "ZOTERO_CLIENT_SECRET", "\"${secret("ZOTERO_CLIENT_SECRET")}\"")
     }

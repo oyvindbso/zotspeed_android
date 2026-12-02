@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A "Z" with a thin red focus line through its centre, like the fixation mark in
+     one-word reading. Everything stays inside the 66dp safe zone of the 108dp icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,9 +10,8 @@
         android:fillColor="#FFFFFF"
         android:pathData="M36,36 L72,36 L72,42 L46,66 L72,66 L72,72 L36,72 L36,66 L62,42 L36,42 Z" />
     <path
-        android:fillColor="#E5484D"
-        android:pathData="M54,27 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
-    <path
-        android:fillColor="#E5484D"
-        android:pathData="M54,81 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+        android:pathData="M54,25 L54,83"
+        android:strokeWidth="2"
+        android:strokeColor="#E5484D"
+        android:strokeLineCap="round" />
 </vector>
