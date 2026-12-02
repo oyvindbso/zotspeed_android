@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -118,6 +119,7 @@ fun ScrollReader(
                 }
             }
         }
+        ChapterScrollbar(state, chapter, Modifier.align(Alignment.CenterEnd))
         TextSizeBadge(settings.textFontSp, Modifier.fillMaxSize())
     }
 }

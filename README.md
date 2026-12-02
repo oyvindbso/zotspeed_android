@@ -18,6 +18,10 @@ can, for example, speed-read a chapter and then flip to pages to re-read a parag
 list, or use ‹ and › to jump to the previous or next chapter. In Pages mode, the "Ch 4/32 ▾" label in the page footer
 also opens the list, even when the controls are hidden.
 
+**Chapter scrollbar (Scroll mode):** the bar on the right edge shows how far you are in the current chapter. The thumb's
+length shows how much of the chapter fits on the screen. Drag the thumb or tap the track to jump within the chapter. The
+chapter percentage appears next to the thumb while you scroll.
+
 **Text size:** pinch with two fingers in Pages or Scroll mode to make the text bigger or smaller (12–72). The current
 size shows briefly while you pinch. You can also set it, and the one-word size (up to 120), under **Aa** in the reader.
 
