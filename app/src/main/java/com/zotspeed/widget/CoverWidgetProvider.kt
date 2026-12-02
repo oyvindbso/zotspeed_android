@@ -1,14 +1,11 @@
 package com.zotspeed.widget
 
-import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
-import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.util.TypedValue
 import android.widget.RemoteViews
@@ -72,8 +69,6 @@ class CoverWidgetProvider : AppWidgetProvider() {
         const val ACTION_PREV = "com.zotspeed.widget.PREV"
         const val EXTRA_OPEN_LAST = "com.zotspeed.OPEN_LAST_BOOK"
 
-        /** Display id of the Flex Window, per Samsung's guide (main screen = 0). */
-        const val COVER_DISPLAY_ID = 1
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -211,8 +206,7 @@ class CoverWidgetProvider : AppWidgetProvider() {
             val intent = Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_OPEN_LAST, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val hasCover = context.getSystemService(DisplayManager::class.java)?.getDisplay(COVER_DISPLAY_ID) != null
-            val options = if (hasCover) ActivityOptions.makeBasic().setLaunchDisplayId(COVER_DISPLAY_ID).toBundle() else null
+            val options = WidgetSupport.coverLaunchOptions(context)
             return PendingIntent.getActivity(
                 context, 9999, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE, options,
@@ -220,23 +214,14 @@ class CoverWidgetProvider : AppWidgetProvider() {
         }
 
         private fun applyTheme(context: Context, views: RemoteViews, theme: ThemeMode) {
-            val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            val (bg, fg) = when (theme) {
-                ThemeMode.LIGHT -> 0xFFFDFDFC.toInt() to 0xFF1A1C1E.toInt()
-                ThemeMode.SEPIA -> 0xFFF4ECD8.toInt() to 0xFF3B2F22.toInt()
-                ThemeMode.DARK -> 0xFF16181B.toInt() to 0xFFE3E3E3.toInt()
-                ThemeMode.BLACK -> 0xFF000000.toInt() to 0xFFDADADA.toInt()
-                ThemeMode.SYSTEM -> if (night) 0xFF16181B.toInt() to 0xFFE3E3E3.toInt() else 0xFFFDFDFC.toInt() to 0xFF1A1C1E.toInt()
-            }
-            val dim = (fg and 0x00FFFFFF) or 0x99000000.toInt()
-            views.setInt(R.id.widget_root, "setBackgroundColor", bg)
-            views.setTextColor(R.id.widget_page, fg)
-            views.setTextColor(R.id.widget_title, dim)
-            views.setTextColor(R.id.widget_percent, dim)
-            views.setTextColor(R.id.widget_status, dim)
+            val c = WidgetSupport.colors(context, theme)
+            views.setInt(R.id.widget_root, "setBackgroundColor", c.background)
+            views.setTextColor(R.id.widget_page, c.foreground)
+            views.setTextColor(R.id.widget_title, c.dim)
+            views.setTextColor(R.id.widget_percent, c.dim)
+            views.setTextColor(R.id.widget_status, c.dim)
             listOf(R.id.widget_prev, R.id.widget_next, R.id.widget_open).forEach {
-                views.setInt(it, "setColorFilter", fg)
+                views.setInt(it, "setColorFilter", c.foreground)
             }
         }
     }

@@ -75,6 +75,21 @@ The app checks for changes incrementally, using Zotero's library versions. Use
 EPUBs synced through WebDAV, or added as linked files, show up in the list but can't be downloaded
 through the Zotero Web API. Images in the books are ignored.
 
+## Library widget
+
+The **ZotSpeed library** widget shows the covers of the books in your collections, like the app's library.
+There's a home-screen version and a cover-screen version.
+
+- The chips at the top are the collection tabs you have open in the app. Tap one to switch. Each widget remembers
+  its own choice, so switching in the widget doesn't change the app's tabs.
+- Tap a cover to open that book in ZotSpeed. It's downloaded first if it isn't on the phone yet. The cover-screen
+  version opens the app on the cover screen, if Good Lock allows ZotSpeed there.
+- Covers show reading progress (for example 42%), or ☁ when the book isn't downloaded yet. Books are in the
+  app's sort order.
+- The widget updates when the app syncs, when you change tabs, download a book, or stop reading.
+
+Add it under **Settings → Cover screen → Widgets** on the Flip, or long-press the home screen → **Widgets** → ZotSpeed.
+
 ## Using it on the Flip cover screen
 
 Samsung lets only the apps on its own list run full-screen on the Flip's cover screen (FlexWindow). On the Flip 8

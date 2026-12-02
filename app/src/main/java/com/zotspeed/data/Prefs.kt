@@ -104,6 +104,13 @@ class Prefs(context: Context) {
         putInt("activeTab_$libraryId", active)
     }
 
+    /** The tab a library widget shows (each widget can show a different one). */
+    fun widgetTab(widgetId: Int): String? = sp.getString("widgetTab_$widgetId", null)
+
+    fun setWidgetTab(widgetId: Int, tab: String?) = sp.edit {
+        if (tab == null) remove("widgetTab_$widgetId") else putString("widgetTab_$widgetId", tab)
+    }
+
     /** When the library was last synced (ms), to avoid re-syncing on every app start. */
     fun lastSync(libraryId: String): Long = sp.getLong("lastSync_$libraryId", 0L)
 

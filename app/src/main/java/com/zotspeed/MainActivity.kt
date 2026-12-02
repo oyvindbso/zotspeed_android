@@ -25,6 +25,7 @@ import com.zotspeed.ui.SetupScreen
 import com.zotspeed.ui.theme.ZotSpeedTheme
 import com.zotspeed.ui.theme.isDark
 import com.zotspeed.widget.CoverWidgetProvider
+import com.zotspeed.widget.LibraryWidgetProvider
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -41,6 +42,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        val widgetEntry = intent?.getStringExtra(LibraryWidgetProvider.EXTRA_OPEN_ENTRY)
+        if (widgetEntry != null) {
+            vm.openFromWidget(intent.getStringExtra(LibraryWidgetProvider.EXTRA_OPEN_LIBRARY).orEmpty(), widgetEntry)
+            return
+        }
         if (intent?.getBooleanExtra(CoverWidgetProvider.EXTRA_OPEN_LAST, false) == true) {
             vm.openLastFromWidget()
             return
@@ -104,6 +110,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         vm.persistPosition()
         CoverWidgetProvider.refresh(this)
+        LibraryWidgetProvider.refresh(this) // reading progress on the covers
         super.onStop()
     }
 }

@@ -21,6 +21,7 @@ import com.zotspeed.BuildConfig
 import com.zotspeed.epub.Book
 import com.zotspeed.epub.EpubParser
 import com.zotspeed.widget.CoverWidgetProvider
+import com.zotspeed.widget.LibraryWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -201,6 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshLocalState() {
+        LibraryWidgetProvider.refresh(getApplication())
         val downloaded = repo.downloadedIds()
         val lib = _library.value.current
         val progress = if (lib == null) emptyMap() else _library.value.entries.associate {
@@ -516,6 +519,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _library.update {
             val (tabs, active) = change(it.tabs, it.activeTab)
             prefs.setTabs(lib.storageId, tabs, active)
+            LibraryWidgetProvider.refresh(getApplication())
             it.copy(tabs = tabs, activeTab = active)
         }
     }
@@ -601,6 +605,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (id in _library.value.downloading) return
         viewModelScope.launch {
             if (ensureDownloaded(lib, entry, reportErrors = true)) openBook(id, entry.title)
+        }
+    }
+
+    /** From the library widget: open (downloading if needed) the tapped book of [libraryId]. */
+    fun openFromWidget(libraryId: String, entryKey: String) {
+        if (prefs.apiKey.isBlank()) return
+        viewModelScope.launch {
+            // On a cold start the library is still loading; wait for it.
+            val ui = _library.first { it.current != null }
+            if (ui.current?.storageId != libraryId && libraryId.isNotEmpty()) {
+                val lib = if (libraryId.startsWith("group_")) {
+                    val gid = libraryId.removePrefix("group_").toLongOrNull() ?: return@launch
+                    ui.libraries.firstOrNull { it.storageId == libraryId } ?: ZoteroLibrary("group", gid, "Group")
+                } else userLibrary()
+                prefs.libraryId = lib.storageId
+                prefs.libraryName = lib.name
+                showLibrary(lib, syncAfter = false)
+            }
+            val entry = _library.value.entries.firstOrNull { it.key == entryKey } ?: return@launch
+            if (_screen.value == Screen.READER && _reader.value.bookId == bookIdFor(entry)) return@launch
+            if (_screen.value == Screen.READER) closeBook()
+            open(entry)
         }
     }
 

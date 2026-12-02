@@ -2,4 +2,5 @@
     <dimen name="widget_pad_h">14dp</dimen>
     <dimen name="widget_header">22dp</dimen>
     <dimen name="widget_footer">40dp</dimen>
+    <dimen name="lib_cover_height">132dp</dimen>
 </resources>
