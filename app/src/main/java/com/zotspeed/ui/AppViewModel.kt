@@ -153,10 +153,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val username: String get() = prefs.username
 
-    init {
-        if (_screen.value == Screen.LIBRARY) initLibrary()
-    }
-
     private fun userLibrary() = ZoteroLibrary("user", prefs.userId, "My Library")
 
     private fun initLibrary() {
@@ -728,5 +724,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             closeBook(); true
         }
         else -> false
+    }
+
+    // Last in the class on purpose: properties are initialised in declaration order, and
+    // startup can begin a sync that uses them (e.g. pendingTabs) straight away.
+    init {
+        if (_screen.value == Screen.LIBRARY) initLibrary()
     }
 }
