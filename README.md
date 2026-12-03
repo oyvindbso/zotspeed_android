@@ -87,8 +87,9 @@ There's a home-screen version and a cover-screen version.
   its own choice, so switching in the widget doesn't change the app's tabs.
 - Tap a cover to open that book in ZotSpeed. It's downloaded first if it isn't on the phone yet. The cover-screen
   version opens the app on the cover screen, if Good Lock allows ZotSpeed there.
-- Covers show reading progress (for example 42%), or ☁ when the book isn't downloaded yet. Books are in the
-  app's sort order.
+- Covers show reading progress (for example 42%), or ☁ when the book isn't downloaded yet.
+- Order: the book you're reading comes first, then the other books you've opened, most recent first. Next come
+  downloaded books you haven't opened yet, and last the books that aren't downloaded, in the app's sort order.
 - The widget updates when the app syncs, when you change tabs, download a book, or stop reading.
 
 Add it under **Settings → Cover screen → Widgets** on the Flip, or long-press the home screen → **Widgets** → ZotSpeed.

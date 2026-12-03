@@ -658,6 +658,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     internal suspend fun openBook(id: String, title: String) {
         prefs.lastBook = id
         prefs.lastBookTitle = title
+        prefs.setLastOpened(id, System.currentTimeMillis())
+        LibraryWidgetProvider.refresh(getApplication()) // the widget lists this book first now
         _reader.value = ReaderUi(bookId = id, title = title, loading = true)
         _position.value = prefs.position(id)
         _screen.value = Screen.READER

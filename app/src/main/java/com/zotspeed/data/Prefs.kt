@@ -166,6 +166,11 @@ class Prefs(context: Context) {
 
     fun setPosition(bookId: String, p: Position) = sp.edit { putString("pos_$bookId", "${p.chapter}:${p.offset}") }
 
+    /** When the book was last opened (ms since epoch), or 0 if never (or before this was recorded). */
+    fun lastOpened(bookId: String): Long = sp.getLong("opened_$bookId", 0L)
+
+    fun setLastOpened(bookId: String, time: Long) = sp.edit { putLong("opened_$bookId", time) }
+
     fun progress(bookId: String): Float = sp.getFloat("progress_$bookId", -1f)
 
     fun setProgress(bookId: String, value: Float) = sp.edit { putFloat("progress_$bookId", value) }

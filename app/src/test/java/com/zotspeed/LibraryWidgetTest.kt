@@ -140,6 +140,24 @@ class LibraryWidgetTest {
     }
 
     @Test
+    fun recentlyOpenedBooksComeFirst() {
+        val prefs = Prefs(app)
+        // Solaris (K1) is downloaded and was just opened; War of the Worlds (K0) has progress from before.
+        File(app.filesDir, "books/user_1_K1.epub").writeText("x")
+        prefs.setLastOpened("user_1_K1", System.currentTimeMillis())
+        prefs.lastBook = "user_1_K1"
+        val shadow = shadowOf(AppWidgetManager.getInstance(app))
+        val id = shadow.createWidget(CoverLibraryWidgetProvider::class.java, R.layout.widget_library)
+        waitFor { chips(shadow.getViewFor(id)).size == 2 }
+        val f = factory(id)
+        val titles = (0 until f.count).map { i ->
+            f.getViewAt(i).apply(app, FrameLayout(app)).findViewById<TextView>(R.id.item_title).text.toString()
+        }
+        assertEquals(listOf("Solaris", "The War of the Worlds", "Dune"), titles)
+        capture(shadow.getViewFor(id), f, "13_widget_recent_first")
+    }
+
+    @Test
     fun tappingACoverOpensTheBook() {
         org.junit.Assume.assumeTrue(sample != null && sample.exists())
         val vm = AppViewModel(app)

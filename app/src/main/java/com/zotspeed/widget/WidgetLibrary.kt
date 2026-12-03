@@ -20,7 +20,31 @@ object WidgetLibrary {
         val loaded: Boolean get() = tab != null && ui.isLoaded(tab)
     }
 
-    data class Book(val entry: BookEntry, val bookId: String, val downloaded: Boolean, val progress: Float)
+    data class Book(
+        val entry: BookEntry,
+        val bookId: String,
+        val downloaded: Boolean,
+        val progress: Float,
+        /** Last opened (ms), or 0 if not known. */
+        val lastOpened: Long = 0L,
+    )
+
+    /**
+     * Widget order: books you've opened, most recent first (the current book always first);
+     * then downloaded books you haven't opened; then books that aren't downloaded. Within the
+     * last two groups (and for older opens without a time) the app's sort order is kept.
+     */
+    fun order(books: List<Book>, currentBookId: String): List<Book> {
+        fun group(b: Book) = when {
+            b.bookId == currentBookId || b.lastOpened > 0 -> 0
+            b.downloaded && b.progress > 0f -> 1 // opened before open times were recorded
+            b.downloaded -> 2
+            else -> 3
+        }
+        fun recency(b: Book) = if (b.bookId == currentBookId) Long.MAX_VALUE else b.lastOpened
+        // sortedWith is stable, so the incoming (app) order breaks ties.
+        return books.sortedWith(compareBy<Book> { group(it) }.thenByDescending { if (group(it) == 0) recency(it) else 0L })
+    }
 
     fun currentLibrary(prefs: Prefs): ZoteroLibrary? {
         if (prefs.apiKey.isBlank() || prefs.userId == 0L) return null
@@ -57,9 +81,10 @@ object WidgetLibrary {
         val prefs = Prefs(context)
         val repo = LibraryRepository(context)
         val entries = snap.ui.entriesIn(tab.takeIf { it != LibraryUi.ALL_BOOKS })
-        return Sorting.sort(entries, prefs.sortOrder).map { e ->
+        val books = Sorting.sort(entries, prefs.sortOrder).map { e ->
             val id = repo.bookId(snap.library, e.key)
-            Book(e, id, repo.isDownloaded(id), prefs.progress(id))
+            Book(e, id, repo.isDownloaded(id), prefs.progress(id), prefs.lastOpened(id))
         }
+        return order(books, prefs.lastBook)
     }
 }
